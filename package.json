@@ -1,0 +1,20 @@
+{
+  "name": "zenai-monorepo",
+  "version": "1.0.0",
+  "description": "Centralized chatbot monorepo for Slack, Discord, Telegram, WhatsApp, and Twitch",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "turbo build",
+    "dev": "turbo dev",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "deploy": "turbo deploy"
+  },
+  "devDependencies": {
+    "turbo": "^1.10.0",
+    "typescript": "^5.0.0"
+  }
+}
