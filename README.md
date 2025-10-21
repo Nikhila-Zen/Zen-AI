@@ -173,7 +173,7 @@ Platform-specific configuration:
 ## Edge Functions
 
 ### Slack Implementation (zenai-slack-events)
-The primary implementation processes:
+Fully implemented Slack bot with:
 - Direct messages and channel mentions
 - Threaded conversations
 - Emoji reactions with sentiment analysis
@@ -189,12 +189,20 @@ Key features:
 - Conversation threading
 - Database integration for context
 
+### Telegram Implementation (telegram-events)
+Fully implemented Telegram bot with:
+- Message processing with AI responses
+- Slash commands (/start, /help, /about, /clear)
+- Emoji reaction handling and sentiment tracking
+- Typing indicators
+- Conversation context preservation
+- Database integration for all interactions
+
 ### Other Platform Functions
-Each platform has corresponding edge functions:
-- **discord-events**: Discord message and interaction handling
-- **telegram-events**: Telegram message processing
-- **whatsapp-events**: WhatsApp message handling
-- **twitch-events**: Twitch event processing
+Platform edge functions:
+- **discord-events**: Discord message and interaction handling (stub)
+- **whatsapp-events**: WhatsApp message handling (stub)
+- **twitch-events**: Twitch event processing (stub)
 
 ## Packages
 
