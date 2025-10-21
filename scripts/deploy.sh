@@ -14,21 +14,5 @@ supabase functions deploy discord-events
 supabase functions deploy whatsapp-events
 supabase functions deploy twitch-events
 
-# Deploy platform applications
-echo "Deploying platform applications..."
-cd ../../apps/slack
-# Add Slack deployment commands
-
-cd ../discord
-# Add Discord deployment commands
-
-cd ../telegram
-# Add Telegram deployment commands
-
-cd ../whatsapp
-# Add WhatsApp deployment commands
-
-cd ../twitch
-# Add Twitch deployment commands
-
-echo "Deployment complete!"
+echo "All Edge Functions deployed successfully!"
+echo "Note: Platform-specific IRC bots (like Twitch) require separate deployment."
