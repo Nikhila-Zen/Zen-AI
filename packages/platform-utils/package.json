@@ -1,0 +1,13 @@
+{
+  "name": "@zenai/platform-utils",
+  "version": "1.0.0",
+  "description": "Platform utilities for ZENAI chatbots",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": ["platform", "slack", "discord", "chatbot"],
+  "author": "ZENAI",
+  "license": "MIT"
+}

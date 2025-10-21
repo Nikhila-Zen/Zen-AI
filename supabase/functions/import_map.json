@@ -5,6 +5,10 @@
     "@slack/bolt": "https://esm.sh/@slack/bolt@3.12.2",
     "discord.js": "https://esm.sh/discord.js@14.11.0",
     "telegraf": "https://esm.sh/telegraf@4.12.2",
-    "tmi.js": "https://esm.sh/tmi.js@1.8.5"
+    "tmi.js": "https://esm.sh/tmi.js@1.8.5",
+    "@zenai/ai": "../packages/ai/src/index.ts",
+    "@zenai/database": "../packages/database/src/index.ts",
+    "@zenai/platform-utils": "../packages/platform-utils/src/index.ts",
+    "@zenai/shared-types": "../packages/shared-types/src/index.ts"
   }
 }

@@ -1,13 +1,3 @@
 # Supabase configuration for ZENAI
 
-[project]
-name = "zenai"
-
-[database]
-url = "postgresql://postgres:@localhost:5432/postgres"
-
-[auth]
-enabled = true
-
-[functions]
-enabled = true
+project_id = "ltrawmnvdrcetotvuhlf"
