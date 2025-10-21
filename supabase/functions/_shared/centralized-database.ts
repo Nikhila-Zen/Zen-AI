@@ -974,6 +974,108 @@ export async function createSlackConversation(
 }
 
 // ============================================
+// TWITCH-SPECIFIC HELPER FUNCTIONS
+// ============================================
+
+/**
+ * Create Twitch user with proper metadata
+ */
+export async function createTwitchUser(
+  twitchUserId: string,
+  userInfo: {
+    username: string;
+    displayName?: string;
+    color?: string;
+    badges?: { [key: string]: string };
+    subscriber?: boolean;
+    mod?: boolean;
+    turbo?: boolean;
+  }
+): Promise<{ success: boolean; user?: User; error?: string }> {
+  const twitchMetadata = {
+    badges: userInfo.badges || {},
+    subscriber: userInfo.subscriber || false,
+    mod: userInfo.mod || false,
+    turbo: userInfo.turbo || false,
+    color: userInfo.color
+  };
+
+  return await upsertUser('twitch', twitchUserId, {
+    username: userInfo.username,
+    display_name: userInfo.displayName || userInfo.username,
+    is_bot: false, // Twitch IRC bot users are typically not bots in the platform sense
+    platform_metadata: twitchMetadata
+  });
+}
+
+/**
+ * Create Twitch conversation (channel-based)
+ */
+export async function createTwitchConversation(
+  userId: string,
+  channelName: string,
+  isChannel: boolean = true
+): Promise<{ success: boolean; conversation?: Conversation; error?: string }> {
+  const twitchMetadata = {
+    channel_type: isChannel ? 'channel' : 'dm',
+    is_broadcaster_channel: channelName.startsWith('#'),
+    channel_name: channelName.replace('#', '')
+  };
+
+  return await getOrCreateConversation('twitch', userId, channelName, undefined, {
+    channel_name: channelName,
+    is_group_chat: isChannel,
+    is_dm: !isChannel,
+    platform_metadata: twitchMetadata
+  });
+}
+
+/**
+ * Save Twitch IRC message with platform-specific metadata
+ */
+export async function saveTwitchMessage(
+  conversationId: string,
+  userId: string,
+  content: string,
+  messageMetadata: {
+    platformMessageId?: string;
+    channel: string;
+    username: string;
+    displayName?: string;
+    badges?: { [key: string]: string };
+    subscriber?: boolean;
+    mod?: boolean;
+    color?: string;
+    emotes?: { [key: string]: string[] };
+    timestamp?: number;
+  }
+): Promise<{ success: boolean; query?: UserQuery; error?: string }> {
+  const platformMetadata = {
+    channel: messageMetadata.channel,
+    username: messageMetadata.username,
+    display_name: messageMetadata.displayName,
+    badges: messageMetadata.badges,
+    subscriber: messageMetadata.subscriber,
+    mod: messageMetadata.mod,
+    color: messageMetadata.color,
+    emotes: messageMetadata.emotes,
+    timestamp: messageMetadata.timestamp,
+    message_type: 'irc_message'
+  };
+
+  return await saveUserQuery(
+    conversationId,
+    userId,
+    content,
+    messageMetadata.platformMessageId,
+    {
+      messageType: 'text',
+      platformMetadata
+    }
+  );
+}
+
+// ============================================
 // EXPORT ALL FUNCTIONS
 // ============================================
 
@@ -1009,6 +1111,11 @@ export const CentralizedDB = {
   // Slack-specific functions
   createSlackUser,
   createSlackConversation,
+  
+  // Twitch-specific functions
+  createTwitchUser,
+  createTwitchConversation,
+  saveTwitchMessage,
   
   // Expose the supabase client for direct access when needed
   supabase
