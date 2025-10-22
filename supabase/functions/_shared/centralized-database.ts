@@ -16,13 +16,13 @@ interface User {
   id: string;
   platform: PlatformType;
   platform_user_id: string;
-  username?: string;
-  display_name?: string;
-  email?: string;
-  phone_number?: string;
-  avatar_url?: string;
+  username?: string | null;
+  display_name?: string | null;
+  email?: string | null;
+  phone_number?: string | null;
+  avatar_url?: string | null;
   language_code: string;
-  timezone?: string;
+  timezone?: string | null;
   is_bot: boolean;
   is_active: boolean;
   notifications_enabled: boolean;
@@ -33,29 +33,36 @@ interface User {
   platform_metadata: any;
 }
 
-type UserInsert = Omit<User, 'id' | 'created_at' | 'updated_at'>;
+type UserInsert = Omit<User, 'id' | 'created_at' | 'updated_at'> & {
+  first_seen_at?: string;
+  last_seen_at?: string;
+};
+
 type UserUpdate = Partial<Omit<User, 'id' | 'platform' | 'platform_user_id'>>;
 
 interface Conversation {
   id: string;
   platform: PlatformType;
   user_id: string;
-  channel_id?: string;
-  channel_name?: string;
-  thread_id?: string;
+  channel_id?: string | null;
+  channel_name?: string | null;
+  thread_id?: string | null;
   is_group_chat: boolean;
   is_dm: boolean;
   status: ConversationStatus;
-  title?: string;
+  title?: string | null;
   last_activity_at: string;
   message_count: number;
   created_at: string;
   updated_at: string;
-  archived_at?: string;
+  archived_at?: string | null;
   platform_metadata: any;
 }
 
-type ConversationInsert = Omit<Conversation, 'id' | 'created_at' | 'updated_at'>;
+type ConversationInsert = Omit<Conversation, 'id' | 'created_at' | 'updated_at'> & {
+  message_count?: number;
+};
+
 type ConversationUpdate = Partial<Omit<Conversation, 'id' | 'platform' | 'user_id'>>;
 
 interface UserQuery {
@@ -63,9 +70,9 @@ interface UserQuery {
   conversation_id: string;
   user_id: string;
   content: string;
-  platform_message_id?: string;
+  platform_message_id?: string | null;
   has_attachments: boolean;
-  attachment_urls?: string[];
+  attachment_urls?: string[] | null;
   message_type: string;
   status: MessageStatus;
   created_at: string;
@@ -79,17 +86,17 @@ interface BotResponse {
   query_id: string;
   conversation_id: string;
   content: string;
-  platform_message_id?: string;
+  platform_message_id?: string | null;
   model_used: string;
-  tokens_used?: number;
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  processing_time_ms?: number;
+  tokens_used?: number | null;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  processing_time_ms?: number | null;
   has_attachments: boolean;
-  attachment_urls?: string[];
+  attachment_urls?: string[] | null;
   response_type: string;
-  error_message?: string;
-  error_code?: string;
+  error_message?: string | null;
+  error_code?: string | null;
   retry_count: number;
   status: MessageStatus;
   created_at: string;
@@ -275,13 +282,13 @@ export async function upsertUser(
     const userRecord: UserInsert = {
       platform,
       platform_user_id: platformUserId,
-      username: userData?.username || null,
+      username: userData?.username ?? null,
       display_name: userData?.display_name || platformUserId,
-      email: userData?.email || null,
-      phone_number: userData?.phone_number || null,
-      avatar_url: userData?.avatar_url || null,
+      email: userData?.email ?? null,
+      phone_number: userData?.phone_number ?? null,
+      avatar_url: userData?.avatar_url ?? null,
       language_code: userData?.language_code || 'en',
-      timezone: userData?.timezone || null,
+      timezone: userData?.timezone ?? null,
       is_bot: userData?.is_bot || false,
       is_active: userData?.is_active ?? true,
       notifications_enabled: userData?.notifications_enabled ?? true,
@@ -444,15 +451,16 @@ export async function getOrCreateConversation(
     const newConversation: ConversationInsert = {
       platform,
       user_id: userId,
-      channel_id: channelId || null,
-      channel_name: conversationData?.channel_name || null,
-      thread_id: threadId || null,
+      channel_id: channelId ?? null,
+      channel_name: conversationData?.channel_name ?? null,
+      thread_id: threadId ?? null,
       is_group_chat: conversationData?.is_group_chat || false,
       is_dm: conversationData?.is_dm || (!channelId || channelId.startsWith('D')),
       message_count: 0,
       status: 'active',
-      title: conversationData?.title || null,
-      last_activity_at: new Date().toISOString(), // Make sure new conversation is most recent
+      title: conversationData?.title ?? null,
+      last_activity_at: new Date().toISOString(),
+      message_count: 0,
       platform_metadata: conversationData?.platform_metadata || {}
     };
 
@@ -550,9 +558,9 @@ export async function saveUserQuery(
       conversation_id: conversationId,
       user_id: userId,
       content,
-      platform_message_id: platformMessageId || null,
+      platform_message_id: platformMessageId ?? undefined,
       has_attachments: metadata?.hasAttachments || false,
-      attachment_urls: metadata?.attachmentUrls || null,
+      attachment_urls: metadata?.attachmentUrls ?? undefined,
       message_type: metadata?.messageType || 'text',
       status: 'sent',
       platform_metadata: metadata?.platformMetadata || {}
@@ -624,20 +632,21 @@ export async function saveBotResponse(
       query_id: queryId,
       conversation_id: conversationId,
       content,
-      platform_message_id: aiMetadata?.platformMessageId || null,
+      platform_message_id: aiMetadata?.platformMessageId ?? undefined,
       model_used: aiMetadata?.modelUsed || 'gemini-2.0-flash',
-      tokens_used: aiMetadata?.tokensUsed || null,
-      prompt_tokens: aiMetadata?.promptTokens || null,
-      completion_tokens: aiMetadata?.completionTokens || null,
-      processing_time_ms: aiMetadata?.processingTimeMs || null,
+      tokens_used: aiMetadata?.tokensUsed ?? undefined,
+      prompt_tokens: aiMetadata?.promptTokens ?? undefined,
+      completion_tokens: aiMetadata?.completionTokens ?? undefined,
+      processing_time_ms: aiMetadata?.processingTimeMs ?? undefined,
       has_attachments: aiMetadata?.hasAttachments || false,
-      attachment_urls: aiMetadata?.attachmentUrls || null,
+      attachment_urls: aiMetadata?.attachmentUrls ?? undefined,
       response_type: aiMetadata?.responseType || 'text',
-      error_message: errorData?.errorMessage || null,
-      error_code: errorData?.errorCode || null,
+      error_message: errorData?.errorMessage ?? undefined,
+      error_code: errorData?.errorCode ?? undefined,
       retry_count: errorData?.retryCount || 0,
       status: errorData?.errorMessage ? 'failed' : 'sent',
       platform_metadata: aiMetadata?.platformMetadata || {}
+
     };
 
     const { data: response, error } = await supabase
@@ -752,7 +761,7 @@ export async function addMessageReaction(
       response_id: responseId,
       user_id: userId,
       reaction_name: reactionName,
-      reaction_unicode: reactionUnicode || null,
+      reaction_unicode: reactionUnicode ?? undefined,
       platform
     };
 
@@ -1040,12 +1049,110 @@ export async function createSlackConversation(
 }
 
 // ============================================
-// EXPORT ALL FUNCTIONS
+// TWITCH-SPECIFIC HELPER FUNCTIONS
 // ============================================
 
-export {
-  // Core exports are already defined above
-};
+/**
+ * Create Twitch user with proper metadata
+ */
+export async function createTwitchUser(
+  twitchUserId: string,
+  userInfo: {
+    username: string;
+    displayName?: string;
+    color?: string;
+    badges?: { [key: string]: string };
+    subscriber?: boolean;
+    mod?: boolean;
+    turbo?: boolean;
+  }
+): Promise<{ success: boolean; user?: User; error?: string }> {
+  const twitchMetadata = {
+    badges: userInfo.badges || {},
+    subscriber: userInfo.subscriber || false,
+    mod: userInfo.mod || false,
+    turbo: userInfo.turbo || false,
+    color: userInfo.color
+  };
+
+  return await upsertUser('twitch', twitchUserId, {
+    username: userInfo.username,
+    display_name: userInfo.displayName || userInfo.username,
+    is_bot: false, // Twitch IRC bot users are typically not bots in the platform sense
+    platform_metadata: twitchMetadata
+  });
+}
+
+/**
+ * Create Twitch conversation (channel-based)
+ */
+export async function createTwitchConversation(
+  userId: string,
+  channelName: string,
+  isChannel: boolean = true
+): Promise<{ success: boolean; conversation?: Conversation; error?: string }> {
+  const twitchMetadata = {
+    channel_type: isChannel ? 'channel' : 'dm',
+    is_broadcaster_channel: channelName.startsWith('#'),
+    channel_name: channelName.replace('#', '')
+  };
+
+  return await getOrCreateConversation('twitch', userId, channelName, undefined, {
+    channel_name: channelName,
+    is_group_chat: isChannel,
+    is_dm: !isChannel,
+    platform_metadata: twitchMetadata
+  });
+}
+
+/**
+ * Save Twitch IRC message with platform-specific metadata
+ */
+export async function saveTwitchMessage(
+  conversationId: string,
+  userId: string,
+  content: string,
+  messageMetadata: {
+    platformMessageId?: string;
+    channel: string;
+    username: string;
+    displayName?: string;
+    badges?: { [key: string]: string };
+    subscriber?: boolean;
+    mod?: boolean;
+    color?: string;
+    emotes?: { [key: string]: string[] };
+    timestamp?: number;
+  }
+): Promise<{ success: boolean; query?: UserQuery; error?: string }> {
+  const platformMetadata = {
+    channel: messageMetadata.channel,
+    username: messageMetadata.username,
+    display_name: messageMetadata.displayName,
+    badges: messageMetadata.badges,
+    subscriber: messageMetadata.subscriber,
+    mod: messageMetadata.mod,
+    color: messageMetadata.color,
+    emotes: messageMetadata.emotes,
+    timestamp: messageMetadata.timestamp,
+    message_type: 'irc_message'
+  };
+
+  return await saveUserQuery(
+    conversationId,
+    userId,
+    content,
+    messageMetadata.platformMessageId,
+    {
+      messageType: 'text',
+      platformMetadata
+    }
+  );
+}
+
+// ============================================
+// EXPORT ALL FUNCTIONS
+// ============================================
 
 // Helper object for easy importing
 export const CentralizedDB = {
@@ -1078,5 +1185,13 @@ export const CentralizedDB = {
   
   // Slack-specific functions
   createSlackUser,
-  createSlackConversation
+  createSlackConversation,
+  
+  // Twitch-specific functions
+  createTwitchUser,
+  createTwitchConversation,
+  saveTwitchMessage,
+  
+  // Expose the supabase client for direct access when needed
+  supabase
 };

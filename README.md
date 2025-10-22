@@ -64,7 +64,7 @@ ZENAI/
 │   │   ├── zenai-slack-events/ # ZenAI-specific Slack events
 │   │   └── import_map.json     # Module import mappings for edge functions
 │   └── config.toml             # Supabase configuration
-├── apps/                       # Platform-specific applications (empty placeholders)
+├── apps/                       # Platform-specific applications (deprecated - now using Edge Functions only)
 │   ├── discord/
 │   ├── slack/
 │   ├── telegram/
@@ -198,11 +198,23 @@ Fully implemented Telegram bot with:
 - Conversation context preservation
 - Database integration for all interactions
 
+### Twitch Implementation (twitch-events)
+Fully implemented Twitch IRC bot integration with:
+- HTTP API for external IRC bot communication
+- Message processing with Gemini AI responses
+- User metadata storage (badges, subscriber status, moderator flags)
+- Channel-based conversation tracking
+- Platform-specific metadata handling
+- Centralized database integration
+- Error handling and logging
+
+**Architecture**: Uses external IRC bot (separate deployment) that communicates via HTTP with the Edge Function, following the same pattern as other platforms but adapted for Twitch's IRC protocol.
+
 ### Other Platform Functions
 Platform edge functions:
 - **discord-events**: Discord message and interaction handling (stub)
 - **whatsapp-events**: WhatsApp message handling (stub)
-- **twitch-events**: Twitch event processing (stub)
+- **twitch-events**: Twitch IRC bot integration with HTTP API
 
 ## Packages
 
@@ -281,7 +293,7 @@ Deployment is handled through:
 - [scripts/deploy.sh](file:///c%3A/Users/manoj/Downloads/ZENAI/scripts/deploy.sh): Custom script to deploy edge functions to Supabase
 - Supabase Edge Functions run in a Deno runtime environment
 - Environment variables must be configured before deployment
-- Webhooks for each platform must be set post-deployment
+- Some platforms (like Twitch) require additional external service deployment for protocol handling
 
 To deploy:
 ```bash
@@ -291,6 +303,8 @@ chmod +x scripts/deploy.sh
 # Run deployment
 ./scripts/deploy.sh
 ```
+
+**Note**: The monorepo now uses Edge Functions exclusively for all platform integrations. Platform-specific applications in the `apps/` folder are deprecated and no longer used.
 
 ## Environment Variables
 
