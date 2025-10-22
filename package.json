@@ -14,11 +14,33 @@
     "deploy": "turbo deploy"
   },
   "devDependencies": {
+    "@types/node": "^24.9.1",
+    "tsx": "^4.20.6",
     "turbo": "^1.10.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.9.3"
+  },
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "@supabase/supabase-js": "^2.76.1"
-  }
+    "@supabase/supabase-js": "^2.76.1",
+    "discord.js": "^14.23.2",
+    "dotenv": "^17.2.3",
+    "node-fetch": "^3.3.2",
+    "turbo-linux-64": "^1.13.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZennithAI/ZENAI.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/ZennithAI/ZENAI/issues"
+  },
+  "homepage": "https://github.com/ZennithAI/ZENAI#readme"
 }

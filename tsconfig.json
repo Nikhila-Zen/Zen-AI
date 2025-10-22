@@ -11,6 +11,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
+    "downlevelIteration": true,
     "baseUrl": ".",
     "paths": {
       "@database/*": ["packages/database/src/*"],
@@ -21,7 +22,8 @@
   },
   "include": [
     "apps/**/*",
-    "packages/**/*"
+    "packages/**/*",
+    "bots/**/*"
   ],
   "exclude": [
     "node_modules"

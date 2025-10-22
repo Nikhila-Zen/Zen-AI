@@ -1,0 +1,205 @@
+import 'dotenv/config';
+import { 
+  Client, 
+  GatewayIntentBits, 
+  Partials, 
+  TextChannel, 
+  Message, 
+  REST, 
+  Routes, 
+  SlashCommandBuilder, 
+  Interaction, 
+  MessageReaction, 
+  User,
+  PartialMessageReaction,
+  PartialUser
+} from 'discord.js';
+import fetch from 'node-fetch';
+
+// ----------- Config from .env -----------
+const DISCORD_TOKEN = process.env.DISCORD_TOKEN!;
+const SUPABASE_DISCORD_EVENTS_URL = process.env.SUPABASE_DISCORD_EVENTS_URL!;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY!;
+
+// ----------- Discord Client Setup -----------
+console.log("Starting Discord bot...");
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMessageReactions,
+  ],
+  partials: [
+    Partials.Message,
+    Partials.Channel,
+    Partials.Reaction,
+    Partials.User,
+  ]
+});
+
+// ----------- Slash Commands Setup -----------
+const commands = [
+  new SlashCommandBuilder().setName('delete').setDescription('Delete your most recent message and its bot response'),
+  new SlashCommandBuilder().setName('clear').setDescription('Clear all messages in the current channel (does not affect database)'),
+  new SlashCommandBuilder().setName('help').setDescription('List all available commands'),
+  new SlashCommandBuilder().setName('about').setDescription('Show bot details'),
+  new SlashCommandBuilder().setName('summarize').setDescription('Summarize recent messages in this channel using Gemini'),
+].map(cmd => cmd.toJSON());
+
+const rest = new REST({ version: '10' }).setToken(DISCORD_TOKEN);
+
+// ----------- Helper: Call Supabase Edge Function -----------
+async function askEdgeFunction(payload: Record<string, any>): Promise<string> {
+  console.log("Sending payload to edge function:", payload);
+  try {
+    const response = await fetch(SUPABASE_DISCORD_EVENTS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data: any = await response.json();
+    console.log("Edge function response:", data);
+    if (data?.error) {
+      console.error("Edge Function Error:", data.error);
+    }
+    return data?.response || data?.error || 'No response received.';
+  } catch (error: any) {
+    console.error("Edge Function fetch error:", error);
+    return `Edge Function Error: ${error.message || error}`;
+  }
+}
+
+// ----------- Register Slash Commands On Startup -----------
+client.once('ready', async () => {
+  console.log(`🤖 Bot is online as ${client.user?.tag}`);
+  console.log(`🟢 Discord Bot Startup: Bot successfully connected as ${client.user?.tag}`);
+  if (client.guilds.cache.size > 0) {
+    for (const guild of client.guilds.cache.values()) {
+      await rest.put(
+        Routes.applicationGuildCommands(client.user!.id, guild.id),
+        { body: commands }
+      );
+      console.log(`✅ Registered slash commands in guild ${guild.name}`);
+    }
+  }
+});
+
+// ----------- Handle Regular Messages -----------
+client.on('messageCreate', async (message: Message) => {
+  if (message.author.bot) return;
+
+  // Compose exactly the payload as your working curl
+  const payload = {
+    eventType: "message",
+    prompt: message.content,
+    userId: message.author.id,
+    channelId: message.channel.id,
+    messageId: message.id
+    // Do NOT send botMessageId here; edge function does not need it for reply
+  };
+
+  // Send "thinking..." placeholder message
+  let thinkingMsg: Message;
+  if (message.channel.isSendable()) {
+    thinkingMsg = await message.channel.send('🤔 thinking...');
+  } else {
+    thinkingMsg = await message.reply('🤔 thinking...');
+  }
+
+  // Get response from Edge Function, edit the thinking message
+  const reply = await askEdgeFunction(payload);
+  await thinkingMsg.edit(reply);
+});
+
+// ----------- Handle Emoji Reactions -----------
+client.on('messageReactionAdd', async (reaction: MessageReaction | PartialMessageReaction, user: User | PartialUser) => {
+  try {
+    if (user.bot) return;
+    
+    // Fetch partials if necessary
+    if (reaction.partial) {
+      await reaction.fetch();
+    }
+    if (reaction.message.partial) {
+      await reaction.message.fetch();
+    }
+    
+    if (!reaction.message.author?.bot) return;
+    
+    const emoji = reaction.emoji.name ?? '';
+    const payload = {
+      eventType: "reaction",
+      emoji,
+      userId: user.id,
+      botMessageId: reaction.message.id,
+      channelId: reaction.message.channel.id,
+    };
+    const thinkingMsg = await reaction.message.reply('🤔 thinking...');
+    const reply = await askEdgeFunction(payload);
+    await thinkingMsg.edit(reply);
+  } catch (err) {
+    console.error('Reaction handler error:', err);
+  }
+});
+
+// ----------- Handle Slash Commands -----------
+client.on('interactionCreate', async (interaction: Interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+  const commandName = interaction.commandName;
+  let response = "";
+
+  if (commandName === 'delete') {
+    response = await askEdgeFunction({
+      eventType: "command",
+      prompt: "/delete",
+      userId: interaction.user.id,
+      channelId: interaction.channelId,
+    });
+    await interaction.reply({ content: response, ephemeral: true });
+  } else if (commandName === 'clear') {
+    response = await askEdgeFunction({
+      eventType: "command",
+      prompt: "/clear",
+      userId: interaction.user.id,
+      channelId: interaction.channelId,
+    });
+    await interaction.reply({ content: response, ephemeral: true });
+  } else if (commandName === 'help') {
+    response = await askEdgeFunction({
+      eventType: "command",
+      prompt: "/help",
+      userId: interaction.user.id,
+      channelId: interaction.channelId,
+    });
+    await interaction.reply({ content: response, ephemeral: true });
+  } else if (commandName === 'about') {
+    response = await askEdgeFunction({
+      eventType: "command",
+      prompt: "/about",
+      userId: interaction.user.id,
+      channelId: interaction.channelId,
+    });
+    await interaction.reply({ content: response, ephemeral: true });
+  } else if (commandName === 'summarize') {
+    // Fetch last 20 messages for context
+    const channel = interaction.channel as TextChannel;
+    const fetched = await channel.messages.fetch({ limit: 20 });
+    const messages = Array.from(fetched.values())
+      .filter(msg => !msg.author.bot && msg.content)
+      .map(msg => `${msg.author.username}: ${msg.content}`);
+    response = await askEdgeFunction({
+      eventType: "summarize",
+      messages,
+      userId: interaction.user.id,
+      channelId: interaction.channelId,
+    });
+    await interaction.reply({ content: response, ephemeral: true });
+  }
+});
+
+// ----------- Start Bot -----------
+client.login(DISCORD_TOKEN);
