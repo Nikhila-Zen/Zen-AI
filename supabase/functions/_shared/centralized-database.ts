@@ -4,6 +4,7 @@
 // Modular, reusable functions for the new centralized multi-platform schema
 // Supports: Slack, Discord, WhatsApp, Telegram, Twitch
 
+
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 
 // Type definitions (inline for Edge Functions)
@@ -166,8 +167,81 @@ interface SlackConversationMetadata {
 }
 
 // ============================================
+// WHATSAPP-SPECIFIC TYPES AND INTERFACES
+// ============================================
+
+export interface WhatsAppMessage {
+  from: string;
+  to: string;
+  body: string;
+  timestamp: Date;
+  messageId: string;
+  messageType?: string;
+  reaction?: {
+    emoji: string;
+    messageId: string;
+  };
+  contactProfile?: {
+    name?: string;
+    profileName?: string;
+  };
+  replyContext?: {
+    messageId: string;
+    from: string;
+  };
+  mediaInfo?: {
+    mediaType: string;
+    mimeType?: string;
+    fileName?: string;
+  };
+}
+
+export interface WhatsAppProvider {
+  sendMessage(to: string, message: string): Promise<boolean>;
+  markAsRead(messageId: string): Promise<boolean>;
+  sendTypingIndicator(to: string): Promise<boolean>;
+  sendReaction(to: string, messageId: string, emoji: string): Promise<boolean>;
+}
+
+export interface WhatsAppUserMetadata {
+  profile_name?: string;
+  whatsapp_name?: string;
+  business_account?: boolean;
+  verified?: boolean;
+  last_status_update?: string;
+}
+
+export interface WhatsAppConversationMetadata {
+  chat_type: 'individual' | 'group';
+  is_business_chat?: boolean;
+  last_message_type?: string;
+  media_count?: number;
+  unread_count?: number;
+}
+
+// Legacy compatibility types for WhatsApp
+export interface Message {
+  from_number: string;
+  to_number: string;
+  message_body: string;
+  message_type: 'incoming' | 'outgoing';
+  timestamp: string;
+  session_id?: string;
+}
+
+export interface ChatSession {
+  phone_number: string;
+  session_start?: string;
+  session_end?: string;
+  message_count?: number;
+}
+
+// ============================================
 // SUPABASE CLIENT INITIALIZATION
 // ============================================
+
+// @ts-ignore
+declare const Deno: any;
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -211,6 +285,8 @@ export async function upsertUser(
       is_bot: userData?.is_bot || false,
       is_active: userData?.is_active ?? true,
       notifications_enabled: userData?.notifications_enabled ?? true,
+      first_seen_at: new Date().toISOString(),
+      last_seen_at: new Date().toISOString(),
       platform_metadata: userData?.platform_metadata || {}
     };
 
@@ -373,6 +449,7 @@ export async function getOrCreateConversation(
       thread_id: threadId || null,
       is_group_chat: conversationData?.is_group_chat || false,
       is_dm: conversationData?.is_dm || (!channelId || channelId.startsWith('D')),
+      message_count: 0,
       status: 'active',
       title: conversationData?.title || null,
       last_activity_at: new Date().toISOString(), // Make sure new conversation is most recent

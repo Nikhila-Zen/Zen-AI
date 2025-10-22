@@ -1,4 +1,7 @@
 // Gemini AI helper functions for Supabase Edge Functions
+// @ts-ignore
+declare const Deno: any;
+
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { CentralizedDB } from './centralized-database.ts';
 
@@ -340,6 +343,195 @@ export async function generateReactionResponse(
 export function isGeminiInitialized(): boolean {
   return genAI !== null;
 }
+
+// ============================================
+// WHATSAPP-SPECIFIC GEMINI FUNCTIONALITY
+// ============================================
+
+/**
+ * WhatsApp Gemini Service Class for WhatsApp-specific operations
+ */
+export class WhatsAppGeminiService {
+  private model: any;
+  private fallbackModel: any;
+
+  constructor() {
+    if (!genAI) {
+      initializeGemini();
+    }
+    if (genAI) {
+      this.model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+      this.fallbackModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    }
+  }
+
+  async generateResponse(
+    userMessage: string,
+    conversationHistory: Array<{ role: 'user' | 'model'; parts: string }> = []
+  ): Promise<string> {
+    try {
+      // Try with primary model (gemini-2.0-flash)
+      return await this.tryGenerateResponse(this.model, userMessage, conversationHistory);
+    } catch (error) {
+      console.warn('Primary model (gemini-2.0-flash) failed, trying fallback model (gemini-1.5-flash):', error);
+      
+      try {
+        // Fallback to gemini-1.5-flash
+        return await this.tryGenerateResponse(this.fallbackModel, userMessage, conversationHistory);
+      } catch (fallbackError) {
+        console.error('Both primary and fallback models failed:', fallbackError);
+        return 'Sorry, I encountered an error while processing your message. Please try again in a moment! 🤖';
+      }
+    }
+  }
+
+  private async tryGenerateResponse(
+    model: any,
+    userMessage: string,
+    conversationHistory: Array<{ role: 'user' | 'model'; parts: string }> = []
+  ): Promise<string> {
+    // Create a chat session with history if provided
+    if (conversationHistory.length > 0) {
+      const chat = model.startChat({
+        history: conversationHistory.map((msg: any) => ({
+          role: msg.role,
+          parts: [{ text: msg.parts }]
+        }))
+      });
+
+      const result = await chat.sendMessage(userMessage);
+      return result.response.text();
+    } else {
+      // Enhanced prompt for WhatsApp automation
+      const prompt = `You are an intelligent WhatsApp chatbot assistant for the number +919963320652. 
+
+Your personality and behavior:
+- Be friendly, helpful, and professional
+- Respond in a conversational tone like a human assistant
+- Keep responses concise and appropriate for WhatsApp (usually 1-3 sentences)
+- Be understanding and patient with users
+- If you don't know something, admit it honestly
+- Offer to help with follow-up questions
+
+Response guidelines:
+- Always respond in a helpful manner
+- Use emojis sparingly but appropriately 😊
+- Format responses clearly
+- If the message is a greeting, respond warmly
+- For questions, provide clear and helpful answers
+- For requests, either fulfill them or explain what you can do
+- If someone asks who you are, explain you're an AI assistant
+
+User message: "${userMessage}"
+
+Please provide a helpful and appropriate response:`;
+
+      const result = await model.generateContent(prompt);
+      return result.response.text();
+    }
+  }
+
+  async generateContextualResponse(
+    userMessage: string,
+    userContext: {
+      name?: string;
+      phoneNumber?: string;
+      previousMessages: Array<{ role: string; content: string; timestamp: Date | string }>;
+      conversationLength?: number;
+      isNewUser?: boolean;
+    }
+  ): Promise<string> {
+    try {
+      // Try with primary model (gemini-2.0-flash)
+      return await this.tryGenerateContextualResponse(this.model, userMessage, userContext);
+    } catch (error) {
+      console.warn('Primary model (gemini-2.0-flash) failed for contextual response, trying fallback model (gemini-1.5-flash):', error);
+      
+      try {
+        // Fallback to gemini-1.5-flash
+        return await this.tryGenerateContextualResponse(this.fallbackModel, userMessage, userContext);
+      } catch (fallbackError) {
+        console.error('Both primary and fallback models failed for contextual response:', fallbackError);
+        return 'Sorry, I encountered an error while processing your message. Please try again in a moment! 🤖';
+      }
+    }
+  }
+
+  private async tryGenerateContextualResponse(
+    model: any,
+    userMessage: string,
+    userContext: {
+      name?: string;
+      phoneNumber?: string;
+      previousMessages: Array<{ role: string; content: string; timestamp: Date | string }>;
+      conversationLength?: number;
+      isNewUser?: boolean;
+    }
+  ): Promise<string> {
+    // Analyze message patterns for better responses
+    const recentMessages = userContext.previousMessages.slice(-10);
+    const isFirstMessage = recentMessages.length === 0 || userContext.isNewUser;
+    
+    // Check if this is a greeting from user
+    const userMessage_lower = userMessage.toLowerCase();
+    const isUserGreeting = /^(hi|hello|hey|greetings|good morning|good afternoon|good evening|namaste|hola|bonjour)\b/i.test(userMessage_lower.trim());
+    
+    // Check if we've already introduced ourselves in recent conversation
+    const hasIntroducedRecently = recentMessages.some(msg => 
+      msg.role === 'assistant' && (
+        msg.content.toLowerCase().includes('zen ai') || 
+        msg.content.toLowerCase().includes('zenai') ||
+        msg.content.toLowerCase().includes('i am zen') ||
+        msg.content.toLowerCase().includes("i'm zen")
+      )
+    );
+
+    // Determine if we should introduce ourselves
+    const shouldIntroduce = (isFirstMessage || isUserGreeting) && !hasIntroducedRecently;
+
+    const contextPrompt = `You are an intelligent WhatsApp AI assistant named "Zen AI" for number +1(555)6390947.
+
+User Information:
+- Phone: ${userContext.phoneNumber}
+${userContext.name ? `- Name: ${userContext.name}` : ''}
+- Message context: ${isFirstMessage ? 'First time user' : 'Returning user'}
+- User greeting detected: ${isUserGreeting ? 'Yes' : 'No'}
+- Should introduce yourself: ${shouldIntroduce ? 'Yes' : 'No'}
+
+${recentMessages.length > 0 ? `Recent conversation context:
+${recentMessages.map(msg => 
+  `${msg.role === 'user' ? 'User' : 'Zen AI'}: ${msg.content}`
+).join('\n')}
+` : ''}
+
+Current user message: "${userMessage}"
+
+Your personality and response guidelines:
+- Be helpful, friendly, professional, and emotionally intelligent
+- Respond like a caring human assistant - be empathetic, understanding, and supportive
+- Adapt to user's language style (if they use regional language/transliteration, respond similarly)
+- Keep responses concise and WhatsApp-appropriate (1-3 sentences typically)
+- Use emojis thoughtfully and sparingly and not frequently 😊
+
+Specific instructions for this response:
+${shouldIntroduce ? 
+  '- Introduce yourself as "Zen AI" and briefly mention you\'re here to help\n- Ask how you can assist them today' : 
+  '- Continue the conversation naturally without introducing yourself\n- Focus on being helpful and addressing their message directly'
+}
+- If they\'re asking questions, provide clear and helpful answers
+- If they need assistance, offer specific and actionable help
+- Show genuine interest in helping them
+- Remember the conversation context when responding
+
+Provide a helpful, contextual, and emotionally appropriate response:`;
+
+    const result = await model.generateContent(contextPrompt);
+    return result.response.text();
+  }
+}
+
+// Create a singleton instance for WhatsApp
+export const whatsappGeminiService = new WhatsAppGeminiService();
 
 // Initialize on import
 initializeGemini();
