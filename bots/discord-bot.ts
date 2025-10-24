@@ -66,7 +66,14 @@ async function askEdgeFunction(payload: Record<string, any>): Promise<string> {
     if (data?.error) {
       console.error("Edge Function Error:", data.error);
     }
-    return data?.response || data?.error || 'No response received.';
+    // Make sure we handle empty string responses
+    if (typeof data?.response === 'string' && data.response.trim() !== '') {
+      return data.response;
+    }
+    if (typeof data?.error === 'string' && data.error.trim() !== '') {
+      return data.error;
+    }
+    return 'No response received.';
   } catch (error: any) {
     console.error("Edge Function fetch error:", error);
     return `Edge Function Error: ${error.message || error}`;
@@ -91,61 +98,57 @@ client.once('ready', async () => {
 // ----------- Handle Regular Messages -----------
 client.on('messageCreate', async (message: Message) => {
   if (message.author.bot) return;
+  try {
+    // Prepare attachment information
+    let attachmentInfo = null;
+    if (message.attachments.size > 0) {
+      const attachmentTypes = Array.from(message.attachments.values()).map((att: any) => {
+        if (att.contentType?.startsWith('image/')) return 'image';
+        if (att.contentType?.startsWith('video/')) return 'video';
+        if (att.contentType?.startsWith('audio/')) return 'audio';
+        return 'file';
+      });
+      
+      attachmentInfo = {
+        hasAttachments: true,
+        attachments: [...new Set(attachmentTypes)]
+      };
+    }
 
-  // Prepare attachment information
-  let attachmentInfo = null;
-  if (message.attachments.size > 0) {
-    const attachmentTypes = Array.from(message.attachments.values()).map((att: any) => {
-      if (att.contentType?.startsWith('image/')) return 'image';
-      if (att.contentType?.startsWith('video/')) return 'video';
-      if (att.contentType?.startsWith('audio/')) return 'audio';
-      return 'file';
-    });
-    
-    attachmentInfo = {
-      hasAttachments: true,
-      attachments: [...new Set(attachmentTypes)]
+    // Compose payload with attachment information
+    const payload = {
+      eventType: "message",
+      prompt: message.content || '',
+      userId: message.author.id,
+      channelId: message.channel.id,
+      messageId: message.id,
+      ...(attachmentInfo || {})
     };
+
+    // Always use message.channel.send for normal text channels
+    let thinkingMsg: Message;
+    if (message.channel instanceof TextChannel) {
+      thinkingMsg = await message.channel.send('🤔 thinking...');
+    } else {
+      thinkingMsg = await message.reply('🤔 thinking...');
+    }
+
+    // Get response from Edge Function, edit the thinking message
+    const reply = await askEdgeFunction(payload);
+    await thinkingMsg.edit(reply);
+  } catch (err) {
+    console.error("Error in messageCreate handler:", err);
   }
-
-  // Compose payload with attachment information
-  const payload = {
-    eventType: "message",
-    prompt: message.content || '',
-    userId: message.author.id,
-    channelId: message.channel.id,
-    messageId: message.id,
-    ...(attachmentInfo || {})
-  };
-
-  // Send "thinking..." placeholder message
-  let thinkingMsg: Message;
-  if (message.channel.isSendable()) {
-    thinkingMsg = await message.channel.send('🤔 thinking...');
-  } else {
-    thinkingMsg = await message.reply('🤔 thinking...');
-  }
-
-  // Get response from Edge Function, edit the thinking message
-  const reply = await askEdgeFunction(payload);
-  await thinkingMsg.edit(reply);
 });
 
 // ----------- Handle Emoji Reactions -----------
 client.on('messageReactionAdd', async (reaction: MessageReaction | PartialMessageReaction, user: User | PartialUser) => {
   try {
     if (user.bot) return;
-    
-    // Fetch partials if necessary
-    if (reaction.partial) {
-      await reaction.fetch();
-    }
-    if (reaction.message.partial) {
-      await reaction.message.fetch();
-    }
-    
+    if (reaction.partial) await reaction.fetch();
+    if (reaction.message.partial) await reaction.message.fetch();
     if (!reaction.message.author?.bot) return;
-    
+
     const emoji = reaction.emoji.name ?? '';
     const payload = {
       eventType: "reaction",
@@ -165,55 +168,58 @@ client.on('messageReactionAdd', async (reaction: MessageReaction | PartialMessag
 // ----------- Handle Slash Commands -----------
 client.on('interactionCreate', async (interaction: Interaction) => {
   if (!interaction.isChatInputCommand()) return;
-  const commandName = interaction.commandName;
-  let response = "";
+  try {
+    const commandName = interaction.commandName;
+    let response = "";
 
-  if (commandName === 'delete') {
-    response = await askEdgeFunction({
-      eventType: "command",
-      prompt: "/delete",
-      userId: interaction.user.id,
-      channelId: interaction.channelId,
-    });
-    await interaction.reply({ content: response, ephemeral: true });
-  } else if (commandName === 'clear') {
-    response = await askEdgeFunction({
-      eventType: "command",
-      prompt: "/clear",
-      userId: interaction.user.id,
-      channelId: interaction.channelId,
-    });
-    await interaction.reply({ content: response, ephemeral: true });
-  } else if (commandName === 'help') {
-    response = await askEdgeFunction({
-      eventType: "command",
-      prompt: "/help",
-      userId: interaction.user.id,
-      channelId: interaction.channelId,
-    });
-    await interaction.reply({ content: response, ephemeral: true });
-  } else if (commandName === 'about') {
-    response = await askEdgeFunction({
-      eventType: "command",
-      prompt: "/about",
-      userId: interaction.user.id,
-      channelId: interaction.channelId,
-    });
-    await interaction.reply({ content: response, ephemeral: true });
-  } else if (commandName === 'summarize') {
-    // Fetch last 20 messages for context
-    const channel = interaction.channel as TextChannel;
-    const fetched = await channel.messages.fetch({ limit: 20 });
-    const messages = Array.from(fetched.values())
-      .filter((msg: any) => !msg.author.bot && msg.content)
-      .map((msg: any) => `${msg.author.username}: ${msg.content}`);
-    response = await askEdgeFunction({
-      eventType: "summarize",
-      messages,
-      userId: interaction.user.id,
-      channelId: interaction.channelId,
-    });
-    await interaction.reply({ content: response, ephemeral: true });
+    if (commandName === 'delete') {
+      response = await askEdgeFunction({
+        eventType: "command",
+        prompt: "/delete",
+        userId: interaction.user.id,
+        channelId: interaction.channelId,
+      });
+      await interaction.reply({ content: response, ephemeral: true });
+    } else if (commandName === 'clear') {
+      response = await askEdgeFunction({
+        eventType: "command",
+        prompt: "/clear",
+        userId: interaction.user.id,
+        channelId: interaction.channelId,
+      });
+      await interaction.reply({ content: response, ephemeral: true });
+    } else if (commandName === 'help') {
+      response = await askEdgeFunction({
+        eventType: "command",
+        prompt: "/help",
+        userId: interaction.user.id,
+        channelId: interaction.channelId,
+      });
+      await interaction.reply({ content: response, ephemeral: true });
+    } else if (commandName === 'about') {
+      response = await askEdgeFunction({
+        eventType: "command",
+        prompt: "/about",
+        userId: interaction.user.id,
+        channelId: interaction.channelId,
+      });
+      await interaction.reply({ content: response, ephemeral: true });
+    } else if (commandName === 'summarize') {
+      const channel = interaction.channel as TextChannel;
+      const fetched = await channel.messages.fetch({ limit: 20 });
+      const messages = Array.from(fetched.values())
+        .filter(msg => !msg.author.bot && msg.content)
+        .map(msg => `${msg.author.username}: ${msg.content}`);
+      response = await askEdgeFunction({
+        eventType: "summarize",
+        messages,
+        userId: interaction.user.id,
+        channelId: interaction.channelId,
+      });
+      await interaction.reply({ content: response, ephemeral: true });
+    }
+  } catch (err) {
+    console.error("Error in interactionCreate handler:", err);
   }
 });
 
