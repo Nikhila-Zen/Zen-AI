@@ -92,14 +92,30 @@ client.once('ready', async () => {
 client.on('messageCreate', async (message: Message) => {
   if (message.author.bot) return;
 
-  // Compose exactly the payload as your working curl
+  // Prepare attachment information
+  let attachmentInfo = null;
+  if (message.attachments.size > 0) {
+    const attachmentTypes = Array.from(message.attachments.values()).map((att: any) => {
+      if (att.contentType?.startsWith('image/')) return 'image';
+      if (att.contentType?.startsWith('video/')) return 'video';
+      if (att.contentType?.startsWith('audio/')) return 'audio';
+      return 'file';
+    });
+    
+    attachmentInfo = {
+      hasAttachments: true,
+      attachments: [...new Set(attachmentTypes)]
+    };
+  }
+
+  // Compose payload with attachment information
   const payload = {
     eventType: "message",
-    prompt: message.content,
+    prompt: message.content || '',
     userId: message.author.id,
     channelId: message.channel.id,
-    messageId: message.id
-    // Do NOT send botMessageId here; edge function does not need it for reply
+    messageId: message.id,
+    ...(attachmentInfo || {})
   };
 
   // Send "thinking..." placeholder message
@@ -189,8 +205,8 @@ client.on('interactionCreate', async (interaction: Interaction) => {
     const channel = interaction.channel as TextChannel;
     const fetched = await channel.messages.fetch({ limit: 20 });
     const messages = Array.from(fetched.values())
-      .filter(msg => !msg.author.bot && msg.content)
-      .map(msg => `${msg.author.username}: ${msg.content}`);
+      .filter((msg: any) => !msg.author.bot && msg.content)
+      .map((msg: any) => `${msg.author.username}: ${msg.content}`);
     response = await askEdgeFunction({
       eventType: "summarize",
       messages,

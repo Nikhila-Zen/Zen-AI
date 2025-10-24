@@ -460,7 +460,6 @@ export async function getOrCreateConversation(
       status: 'active',
       title: conversationData?.title ?? null,
       last_activity_at: new Date().toISOString(),
-      message_count: 0,
       platform_metadata: conversationData?.platform_metadata || {}
     };
 
@@ -530,7 +529,185 @@ export async function archiveConversation(
 
     return { success: true };
   } catch (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+}
+
+/**
+ * Delete a conversation and all its associated messages
+ */
+export async function deleteConversation(
+  conversationId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    // First, get all bot_response IDs for this conversation
+    const { data: responses, error: responsesQueryError } = await supabase
+      .from('bot_responses')
+      .select('id')
+      .eq('conversation_id', conversationId);
+
+    if (responsesQueryError) {
+      return { success: false, error: `Failed to query responses: ${responsesQueryError.message}` };
+    }
+
+    // Delete message reactions (linked to bot_responses via response_id)
+    if (responses && responses.length > 0) {
+      const responseIds = responses.map((r: any) => r.id);
+      const { error: reactionsError } = await supabase
+        .from('message_reactions')
+        .delete()
+        .in('response_id', responseIds);
+
+      if (reactionsError) {
+        return { success: false, error: `Failed to delete reactions: ${reactionsError.message}` };
+      }
+    }
+
+    // Delete bot responses
+    const { error: responsesError } = await supabase
+      .from('bot_responses')
+      .delete()
+      .eq('conversation_id', conversationId);
+
+    if (responsesError) {
+      return { success: false, error: `Failed to delete responses: ${responsesError.message}` };
+    }
+
+    // Delete user queries
+    const { error: queriesError } = await supabase
+      .from('user_queries')
+      .delete()
+      .eq('conversation_id', conversationId);
+
+    if (queriesError) {
+      return { success: false, error: `Failed to delete queries: ${queriesError.message}` };
+    }
+
+    // Finally delete the conversation itself
+    const { error: conversationError } = await supabase
+      .from('conversations')
+      .delete()
+      .eq('id', conversationId);
+
+    if (conversationError) {
+      return { success: false, error: `Failed to delete conversation: ${conversationError.message}` };
+    }
+
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+}
+
+/**
+ * Clear conversation messages but keep the conversation record
+ */
+export async function clearConversation(
+  conversationId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    // First, get all bot_response IDs for this conversation
+    const { data: responses, error: responsesQueryError } = await supabase
+      .from('bot_responses')
+      .select('id')
+      .eq('conversation_id', conversationId);
+
+    if (responsesQueryError) {
+      return { success: false, error: `Failed to query responses: ${responsesQueryError.message}` };
+    }
+
+    // Delete message reactions (linked to bot_responses via response_id)
+    if (responses && responses.length > 0) {
+      const responseIds = responses.map((r: any) => r.id);
+      const { error: reactionsError } = await supabase
+        .from('message_reactions')
+        .delete()
+        .in('response_id', responseIds);
+
+      if (reactionsError) {
+        return { success: false, error: `Failed to clear reactions: ${reactionsError.message}` };
+      }
+    }
+
+    // Delete bot responses
+    const { error: responsesError } = await supabase
+      .from('bot_responses')
+      .delete()
+      .eq('conversation_id', conversationId);
+
+    if (responsesError) {
+      return { success: false, error: `Failed to clear responses: ${responsesError.message}` };
+    }
+
+    // Delete user queries
+    const { error: queriesError } = await supabase
+      .from('user_queries')
+      .delete()
+      .eq('conversation_id', conversationId);
+
+    if (queriesError) {
+      return { success: false, error: `Failed to clear queries: ${queriesError.message}` };
+    }
+
+    // Reset conversation message count
+    const { error: updateError } = await supabase
+      .from('conversations')
+      .update({ 
+        message_count: 0,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', conversationId);
+
+    if (updateError) {
+      return { success: false, error: `Failed to update conversation: ${updateError.message}` };
+    }
+
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+}
+
+/**
+ * Delete a user and all their associated data
+ */
+export async function deleteUser(
+  userId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    // Get all conversations for this user
+    const { data: conversations, error: conversationsError } = await supabase
+      .from('conversations')
+      .select('id')
+      .eq('user_id', userId);
+
+    if (conversationsError) {
+      return { success: false, error: `Failed to fetch conversations: ${conversationsError.message}` };
+    }
+
+    // Delete all conversations and their messages
+    if (conversations && conversations.length > 0) {
+      for (const conversation of conversations) {
+        const deleteResult = await deleteConversation(conversation.id);
+        if (!deleteResult.success) {
+          return { success: false, error: `Failed to delete conversation ${conversation.id}: ${deleteResult.error}` };
+        }
+      }
+    }
+
+    // Delete the user
+    const { error: userError } = await supabase
+      .from('users')
+      .delete()
+      .eq('id', userId);
+
+    if (userError) {
+      return { success: false, error: `Failed to delete user: ${userError.message}` };
+    }
+
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
   }
 }
 
@@ -1160,11 +1337,14 @@ export const CentralizedDB = {
   upsertUser,
   getUser,
   updateUser,
+  deleteUser,
   
   // Conversation functions
   getOrCreateConversation,
   updateConversation,
   archiveConversation,
+  deleteConversation,
+  clearConversation,
   
   // Message functions
   saveUserQuery,

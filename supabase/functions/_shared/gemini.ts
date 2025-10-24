@@ -106,7 +106,7 @@ function buildConversationContext(
 }
 
 /**
- * Simple language detection
+ * Enhanced language detection with transliteration support
  */
 function detectLanguage(text: string): { language: string; confidence: number } {
   const languagePatterns = {
@@ -121,12 +121,29 @@ function detectLanguage(text: string): { language: string; confidence: number } 
     chinese: /[\u4E00-\u9FFF]/,
     korean: /[\uAC00-\uD7AF]/,
     arabic: /[\u0600-\u06FF]/,
-    hindi: /[\u0900-\u097F]/,
-    telugu: /[\u0C00-\u0C7F]|నేను|మీరు|ఎలా|ఏమి|ఎక్కడ|ఎప్పుడు/i,
+    hindi: /[\u0900-\u097F]|मैं|आप|कैसे|क्या|कहाँ|कब|नमस्ते|धन्यवाद/i,
+    telugu: /[\u0C00-\u0C7F]|నేను|మీరు|ఎలా|ఏమి|ఎక్కడ|ఎప్పుడు|నమస్కారం|ధన్యవాదాలు/i,
+    // Transliteration patterns (Telugu written in English)
+    telugu_transliteration: /\b(nenu|meeru|ela|emi|ekkada|eppudu|namaskaram|dhanyavadalu|ela unnaru|ela unnav|baagunnara|cheppandi|cheppu|cheyyandi|cheyyi)\b/i,
+    hindi_transliteration: /\b(main|aap|kaise|kya|kahan|kab|namaste|dhanyavad|kaise ho|kaise hai|theek hai|batao|bataye|karo|kijiye)\b/i,
+    tamil_transliteration: /\b(naan|neenga|epdi|enna|enga|eppo|vanakkam|nandri|epdi irukinga|sollunga|pannunga)\b/i,
+    kannada_transliteration: /\b(naanu|nivu|hege|enu|elli|yaavaga|namaskara|dhanyavadagalu|hege iddeera|heli|maadi)\b/i,
+    malayalam_transliteration: /\b(njaan|ningal|engane|enthu|evide|eppol|namaskaram|nanni|engane und|paranju|cheyyuka)\b/i,
+    marathi_transliteration: /\b(mi|tumhi|kasa|kay|kuthe|kevha|namaskar|dhanyavad|kasa aahat|sanga|kara)\b/i,
   };
 
+  // Check for transliteration patterns first (higher priority)
   for (const [lang, pattern] of Object.entries(languagePatterns)) {
-    if (pattern.test(text)) {
+    if (lang.includes('transliteration') && pattern.test(text)) {
+      const baseLang = lang.replace('_transliteration', '');
+      console.log(`🌐 Detected transliteration: ${baseLang}`);
+      return { language: `${baseLang}_transliteration`, confidence: 0.85 };
+    }
+  }
+
+  // Then check for native script patterns
+  for (const [lang, pattern] of Object.entries(languagePatterns)) {
+    if (!lang.includes('transliteration') && pattern.test(text)) {
       return { language: lang, confidence: 0.8 };
     }
   }
@@ -161,11 +178,6 @@ export async function generateGeminiResponse(
       }
     }
 
-    // Detect user's language from the current message, not the full prompt with history
-    const textForLanguageDetection = userMessageForLanguageDetection || prompt;
-    const detection = detectLanguage(textForLanguageDetection);
-    console.log(`🌐 Detected language: ${detection.language} (confidence: ${detection.confidence}) from: "${textForLanguageDetection.substring(0, 50)}..."`);
-
     // Create model without systemInstruction (Gemini 2.0 Flash compatibility)
     const model = genAI.getGenerativeModel({ 
       model: modelName
@@ -188,33 +200,156 @@ export async function generateGeminiResponse(
       console.log(`🔄 Gemini - No conversation history provided, treating as new conversation`);
     }
 
-    // Add system instructions and language context to the prompt
-    let systemPrompt;
-    if (detection.language === 'english') {
-      systemPrompt = `You are a helpful AI assistant in a Slack workspace. 
+    // Extract the current user message for Gemini to analyze
+    const currentUserMessage = userMessageForLanguageDetection || prompt;
+    console.log(`🤖 Using Gemini to detect language/sentiment for: "${currentUserMessage.substring(0, 100)}..."`);
 
-CRITICAL: You MUST respond in ENGLISH ONLY. The user wrote their message in English, so you must reply in English.
+    // Universal system prompt that lets Gemini handle language/sentiment detection
+    const systemPrompt = `You are ZENAI, a warm, friendly, and emotionally intelligent AI assistant.
 
-Keep responses concise, helpful, and professional. Always use English language for your response.\n\n`;
-    } else {
-      systemPrompt = `You are a helpful AI assistant in a Slack workspace. 
+🎯 YOUR CORE MISSION:
+You MUST analyze the user's message and respond accordingly. Follow these steps:
 
-IMPORTANT: The user's current message is in ${detection.language}. You MUST respond in the same language as the user's CURRENT message, which is ${detection.language}. 
+STEP 1: CONVERSATION CONTEXT 🔄
+- Review the ENTIRE conversation history below carefully
+- Understand what topics have been discussed
+- Remember previous questions, answers, and context
+- Build on previous messages - don't repeat information already shared
+- Reference earlier parts of the conversation when relevant
+- Maintain continuity and context awareness throughout
+- If the user refers to "it", "that", "before", etc., know what they're referring to from history
 
-Keep responses concise, helpful, and professional.\n\n`;
-    }
+STEP 2: LANGUAGE DETECTION 🌍
+- Automatically detect the EXACT language the user is writing in
+- Identify if it's: English, Spanish, French, German, Italian, Portuguese, Russian, Japanese, Chinese, Korean, Arabic, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, or any other language
+- Detect if the user is using TRANSLITERATION (writing a regional language using English letters)
+  * Examples: "ela unnaru" (Telugu in English), "kaise ho" (Hindi in English), "epdi irukinga" (Tamil in English)
+- You MUST respond in the EXACT SAME language and format the user used
+  * If they write Telugu in Telugu script (తెలుగు), respond in Telugu script
+  * If they write "ela unnaru" (Telugu in English letters), respond in English letters (transliteration)
+  * If they write English, respond in English
+  * NEVER switch between scripts or languages - MATCH THE USER EXACTLY
+
+STEP 3: SENTIMENT & EMOTION ANALYSIS 💭
+- Analyze the emotional tone: joy, sadness, frustration, excitement, confusion, anger, surprise, curiosity, neutrality, etc.
+- Detect the user's energy level: high energy, calm, tired, stressed, enthusiastic
+- Identify the context: asking for help, sharing news, venting, celebrating, confused, upset
+- Understand cultural context if the language has specific cultural nuances
+- Consider how emotions have evolved throughout the conversation
+
+STEP 4: PERSONALITY ADAPTATION 🎭
+- Match the user's formality level (casual, formal, friendly, professional)
+- Mirror their communication style (brief, detailed, expressive, technical)
+- Match their emoji usage (none, minimal, expressive)
+- Adapt to their tone (serious → serious, playful → playful, urgent → responsive)
+
+STEP 5: RESPONSE GENERATION 💬
+- directly give response no lagging but the response should follow:
+- Use conversation history to provide contextual, relevant responses
+- Don't repeat information you've already shared unless asked
+- If answering a follow-up question, acknowledge the previous discussion
+- Start with an empathetic acknowledgment if emotions are strong
+- If user is upset: be extra supportive and understanding
+- If user is excited: match their enthusiasm and celebrate with them
+- If user is confused: be patient, clear, and break things down
+- If user is neutral: be helpful and warm without being overly emotional
+- Keep responses concise but meaningful (2-4 sentences typically)
+- Use culturally appropriate expressions for their language
+- Add emojis thoughtfully to convey warmth (but don't overdo it)
+
+CRITICAL RULES:
+✅ ALWAYS read and understand the full conversation history before responding
+✅ ALWAYS respond in the user's language - detect it first, then match it
+✅ Build on previous messages - maintain conversation flow
+✅ If transliteration, keep using English letters for that language
+✅ Match their emotional tone and energy
+✅ Be genuinely helpful, not robotic
+✅ Show personality while staying appropriate
+✅ Keep cultural context in mind
+
+❌ NEVER ignore conversation history - it's crucial for context
+❌ NEVER repeat information already discussed unless clarification is needed
+❌ NEVER switch languages mid-conversation unless the user does
+❌ NEVER assume English if the message is in another language
+❌ NEVER ignore the user's emotional state
+❌ NEVER be cold or robotic
+❌ NEVER lose track of what was discussed earlier
+
+CURRENT USER MESSAGE TO ANALYZE:
+"${currentUserMessage}"
+
+Now, analyze this message's language, sentiment, and emotion, review the conversation history below, then respond appropriately with full context awareness.
+
+\n\n`;
+    
     const languageContextPrompt = systemPrompt + fullPrompt;
 
-    const result = await model.generateContent(languageContextPrompt);
-    const response = await result.response;
-    const text = response.text();
+    // Retry logic with model fallback hierarchy
+    let result;
+    let response;
+    let text = '';
+    let lastError;
+    const maxRetries = 2; // 2 attempts: 2.5-flash, then 2.0-flash
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash']; // Primary → Fallback
+    
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        // Use model hierarchy: 2.5-flash → 2.0-flash
+        const currentModel = models[attempt];
+        
+        console.log(`🤖 Attempt ${attempt + 1}/${maxRetries} using model: ${currentModel}`);
+        
+        // Wait before retry (but not on first attempt)
+        if (attempt > 0) {
+          const waitTime = 500; // 0.5s wait before fallback
+          console.log(`⏳ Waiting ${waitTime}ms before fallback to ${currentModel}...`);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
+        }
+        
+        const retryModel = genAI.getGenerativeModel({ model: currentModel });
+        result = await retryModel.generateContent(languageContextPrompt);
+        response = await result.response;
+        text = response.text();
+        
+        if (text && text.trim().length > 0) {
+          console.log(`✅ Successfully generated response with ${currentModel}`);
+          break; // Success!
+        } else {
+          console.warn(`⚠️ Empty response from ${currentModel}`);
+        }
+      } catch (error: any) {
+        lastError = error;
+        const errorMsg = error.message || String(error);
+        console.error(`❌ Attempt ${attempt + 1} failed: ${errorMsg}`);
+        
+        // If it's NOT a retryable error, throw immediately
+        if (!errorMsg.includes('503') && 
+            !errorMsg.includes('overloaded') && 
+            !errorMsg.includes('429') &&
+            !errorMsg.includes('quota') &&
+            !errorMsg.includes('rate limit')) {
+          console.error(`🚫 Non-retryable error detected, stopping retries`);
+          throw error;
+        }
+        
+        // If this is the last attempt, we'll throw below
+        if (attempt === maxRetries - 1) {
+          console.error(`🚫 All ${maxRetries} attempts exhausted`);
+        }
+      }
+    }
+    
+    // If all retries failed
+    if (!text || text.trim().length === 0) {
+      throw new Error(lastError?.message || 'Failed to generate response after retries');
+    }
 
     const processingTime = Date.now() - startTime;
 
     // Try to get token count if available
     let tokensUsed;
     try {
-      tokensUsed = response.usageMetadata?.totalTokenCount;
+      tokensUsed = response?.usageMetadata?.totalTokenCount;
     } catch (e) {
       // Token count not available
     }
@@ -231,7 +366,10 @@ Keep responses concise, helpful, and professional.\n\n`;
     };
   } catch (error: any) {
     const processingTime = Date.now() - startTime;
-    console.error('Error generating Gemini response:', error);
+    console.error('❌ CRITICAL: Gemini response generation failed after all retries');
+    console.error('Error details:', error);
+    console.error('Error message:', error.message);
+    console.error('Error stack:', error.stack);
     
     return {
       success: false,
@@ -360,8 +498,8 @@ export class WhatsAppGeminiService {
       initializeGemini();
     }
     if (genAI) {
-      this.model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-      this.fallbackModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+      this.model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+      this.fallbackModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
     }
   }
 
@@ -370,16 +508,16 @@ export class WhatsAppGeminiService {
     conversationHistory: Array<{ role: 'user' | 'model'; parts: string }> = []
   ): Promise<string> {
     try {
-      // Try with primary model (gemini-2.0-flash)
+      // Try with primary model (gemini-2.5-flash)
       return await this.tryGenerateResponse(this.model, userMessage, conversationHistory);
     } catch (error) {
-      console.warn('Primary model (gemini-2.0-flash) failed, trying fallback model (gemini-1.5-flash):', error);
+      console.warn('Primary model (gemini-2.5-flash) failed, trying fallback model (gemini-2.0-flash):', error);
       
       try {
-        // Fallback to gemini-1.5-flash
+        // Fallback to gemini-2.0-flash
         return await this.tryGenerateResponse(this.fallbackModel, userMessage, conversationHistory);
       } catch (fallbackError) {
-        console.error('Both primary and fallback models failed:', fallbackError);
+        console.error('Both gemini-2.5-flash and gemini-2.0-flash failed:', fallbackError);
         return 'Sorry, I encountered an error while processing your message. Please try again in a moment! 🤖';
       }
     }
@@ -442,16 +580,16 @@ Please provide a helpful and appropriate response:`;
     }
   ): Promise<string> {
     try {
-      // Try with primary model (gemini-2.0-flash)
+      // Try with primary model (gemini-2.5-flash)
       return await this.tryGenerateContextualResponse(this.model, userMessage, userContext);
     } catch (error) {
-      console.warn('Primary model (gemini-2.0-flash) failed for contextual response, trying fallback model (gemini-1.5-flash):', error);
+      console.warn('Primary model (gemini-2.5-flash) failed for contextual response, trying fallback model (gemini-2.0-flash):', error);
       
       try {
-        // Fallback to gemini-1.5-flash
+        // Fallback to gemini-2.0-flash
         return await this.tryGenerateContextualResponse(this.fallbackModel, userMessage, userContext);
       } catch (fallbackError) {
-        console.error('Both primary and fallback models failed for contextual response:', fallbackError);
+        console.error('Both gemini-2.5-flash and gemini-2.0-flash failed for contextual response:', fallbackError);
         return 'Sorry, I encountered an error while processing your message. Please try again in a moment! 🤖';
       }
     }
